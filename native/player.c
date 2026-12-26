@@ -2,10 +2,18 @@
 #include "storage.h"
 #include "pcm.h"
 #include "player.h"
+#ifdef ARCADE
+#include "sound.h"
+#endif
 
-enum { OPEN, RUN, PAUSE, END, NO_CARD, NO_FILE, BAD_FILE, READ_ERROR, AUDIO_ERROR, USB };
+enum { OPEN, RUN, PAUSE, END, NO_CARD, NO_FILE, BAD_FILE, READ_ERROR, AUDIO_ERROR, USB, MENU };
 enum { A=1, B=2, LEFT=4, RIGHT=8, UP=16 };
-static uint32_t state, total, position, shown, underruns;
+#ifdef ARCADE
+static uint32_t state=MENU;
+#else
+static uint32_t state;
+#endif
+static uint32_t total, position, shown, underruns;
 static uint32_t audio[512], began, last_key;
 static unsigned playing, previous;
 static bool muted,down_held;
@@ -16,14 +24,42 @@ static bool resume_pending;
 // Restore the SD playback position after a firmware update. Never seek
 // outside the open movie, or start playback from pause/error/USB states.
 void player_resume(uint32_t frame,uint32_t count,uint32_t level) {
+#ifdef ARCADE
+    // Queue a bookmark only. A physical button must open the player.
+    if (state==MENU && frame<count && level>=1 && level<=3) {
+        position=frame;
+        total=count;
+        volume=level;
+        return;
+    }
+#endif
     if (state!=RUN || total!=count || frame>=total || level<1 || level>3) return;
     position=frame;
     volume=level;
     resume_pending=true;
 }
 
+#ifdef ARCADE
+void player_exit(void) {
+    pcm_stop();
+    REG(0x4000083c)=0;
+    REG(0x40023840u)&=~(BIT(1)|BIT(2)); // TIM3 and TIM4
+    card_stop();
+    state=MENU;
+}
+#endif
+
 void player_init(void) {
+#ifdef ARCADE
+    state=OPEN;
+    muted=sound_muted();
+    previous=indicator=0;
+    down_held=resume_pending=false;
+    last_key=TICK-70;
+    if (!volume) volume=2;
+#else
     volume=2;
+#endif
     REG(GPIOA)&=~(15u<<12);
     REG(GPIOA+12)=(REG(GPIOA+12)&~(15u<<12))|BIT(14)|BIT(12);
     REG(GPIOB)&=~(3u<<4);
@@ -37,6 +73,10 @@ static unsigned keys(void) {
         | ((REG(GPIOA+16)&BIT(7))?0:LEFT)|((b&BIT(2))?RIGHT:0)
         | ((REG(GPIOA+16)&BIT(6))?0:UP);
     unsigned edges=now&~previous;
+#ifdef ARCADE
+    // A long B exits without briefly unmuting a silent movie.
+    edges=(edges&~B)|(previous&~now&B);
+#endif
     previous=now;
     if (!edges || TICK-last_key<70) return 0;
     last_key=TICK;
@@ -59,8 +99,14 @@ static bool open_file(void) {
         stop(BAD_FILE,"BAD FILE");
         return false;
     }
+#ifdef ARCADE
+    // Resume only the same length movie, never seek beyond a new file.
+    if (total!=audio[5] || position>=total) position=0;
+#endif
     total=audio[5];
+#ifndef ARCADE
     position=0;
+#endif
     return true;
 }
 
@@ -191,7 +237,9 @@ void player_poll(void *pixels) {
     } else {
         if (state!=OPEN && !(key&A)) return;
         if (!open_file()) return;
+#ifndef ARCADE
         if (!muted) pcm_test();
+#endif
         start(pixels);
     }
     if (state==RUN) queue_next(pixels);

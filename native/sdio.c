@@ -46,6 +46,12 @@ static void pin(uint32_t port,unsigned n) {
     REG(port)=(REG(port)&~(3u<<(2*n)))|(2u<<(2*n));
 }
 
+void card_stop(void) {
+    SD(4)=0; // stop CLK before gating the SDIO peripheral
+    SD(0)=0;
+    REG(0x40023844u)&=~BIT(11);
+}
+
 bool card_init(void) {
     REG(0x40023830u)|=BIT(3);
     REG(0x40023844u)|=BIT(11);

@@ -3,6 +3,9 @@
 #include <stdbool.h>
 
 void player_init(void);
+#ifdef ARCADE
+void player_exit(void);
+#endif
 void player_poll(void *frame);
 void player_suspend(void);
 void player_status(uint32_t *reply);

@@ -23,7 +23,7 @@ cpu.mem_map(0x40000000,0x24000)
 cpu.mem_write(0x40003808,struct.pack('<I',3))
 cpu.reg_write(UC_ARM_REG_SP,sp)
 sym={r.split()[-1]:int(r.split()[0],16) for r in
-     subprocess.check_output(['arm-none-eabi-nm','arcade.elf'],text=True).splitlines()}
+     subprocess.check_output(['arm-none-eabi-nm','arcade.elf'],text=True).splitlines() if r.split()[1] in ('b','B')}
 
 
 def register(address):
@@ -37,19 +37,19 @@ def word(name):
 # Screen expected after the previous event, then key to send. B+ means hold
 # beyond the pause frame until after the menu has actually appeared.
 steps=[
-    ('M0','U'), ('M3','R'), ('M0','A'), ('S0','A'), ('S1','B'),
+    ('M0','U'), ('M4','R'), ('M0','A'), ('S0','A'), ('S1','B'),
     ('S2','B'), ('S1','B+'), ('S2',''), ('M0','D'), ('M1','A'),
     ('D0','A'), ('D1','B'), ('D2','B'), ('D1','B+'), ('D2',''),
     ('M1','R'), ('M2','A'), ('P0','A'), ('P1','B'), ('M2','L'),
     ('M1','A'), ('D0','B'), ('M1','U'), ('M0','A'), ('S0','B'),
-    ('M0','L'), ('M3','L'), ('M2','A'), ('P0','B'), ('M2','D'), ('M3','D'),
+    ('M0','L'), ('M4','L'), ('M3','L'), ('M2','A'), ('P0','B'), ('M2','D'), ('M3','D'), ('M4','D'),
     ('M0','A'), ('S0','A'), ('S1','B'), ('S2','A'),
     ('M0','D'), ('M1','A'), ('D0','A'), ('D1','B'), ('D2','A'),
     ('M1','U'), ('M0','A'), ('S0','A'), ('S1',''), ('S3','B'),
     ('M0','D'), ('M1','A'), ('D0','A'), ('D1','U'), ('D3','B'),
     ('M1','D'), ('M2','A'), ('P0','A'), ('P1',''), ('P2','A'), ('P3','B'),
     ('M2','D'), ('M3','A'), ('F0','B'), ('M3','A'), ('F0','A'),
-    ('F1','B'), ('F2','B'), ('F1','B'), ('F2','A'), ('M3','D'), ('M0','')
+    ('F1','B'), ('F2','B'), ('F1','B'), ('F2','A'), ('M3','D'), ('M4','D'), ('M0','')
 ]
 # Replay the same controls with sound on, muted, then restored. In between,
 # long-press B in the menu to verify LCD recovery does not change the setting.
@@ -112,7 +112,7 @@ def spi(cpu,access,address,size,value,user):
         if action=='B+':
             writing=False  # expect an explicit new address window next
         assert not register(0x40023840)&4 and not register(0x4000083c)
-        assert struct.unpack_from('>H',wire,2*(38*128+30+23*int(name[1])))[0] == (0x47d7,0xff0a,0x563f,0xfc31)[int(name[1])]
+        assert struct.unpack_from('>H',wire,2*(38*128+26+19*int(name[1])))[0] == (0x47d7,0xff0a,0x563f,0xfc31,0x37f2)[int(name[1])]
     elif name[0]=='S':
         assert word('state')==int(name[1])
     elif name[0]=='D':

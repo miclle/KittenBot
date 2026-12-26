@@ -92,7 +92,7 @@ def send_frame(dev: 'Device', pixels: bytes, token: int, index: int) -> int:
 
 
 @contextmanager
-def device() -> Iterator['Device']:
+def device(*, streaming: bool = False) -> Iterator['Device']:
     import usb.backend.libusb1
     import usb.core
     import usb.util
@@ -110,11 +110,15 @@ def device() -> Iterator['Device']:
     dev = devices[0]
     try:
         if (dev.product != 'MeowBit XUEERSI UF2' or
-                not re.fullmatch(r'MBX-[0-9A-F]{24}', dev.serial_number or '') or
-                not any(i.bInterfaceNumber == 1 and i.bInterfaceClass == 255
-                        and {ep.bEndpointAddress for ep in i} == {1, 129}
-                        for i in dev.get_active_configuration())):
-            raise ValueError('未找到视频接口，请确认已刷入 Video.uf2')
+                not re.fullmatch(r'MBX-[0-9A-F]{24}', dev.serial_number or '')):
+            raise ValueError('未识别到喵比特视频设备')
+        interface = next((i for i in dev.get_active_configuration()
+                          if i.bInterfaceNumber == 1 and i.bInterfaceClass == 255
+                          and {ep.bEndpointAddress for ep in i} == {1, 129}), None)
+        if interface is None or interface.bInterfaceProtocol not in (0, 1):
+            raise ValueError('未找到兼容的视频接口，请确认固件版本')
+        if streaming and interface.bInterfaceProtocol == 1:
+            raise ValueError('Arcade 合集不支持 USB 推流，请使用 Video.uf2 或 SDVideo.uf2')
         usb.util.claim_interface(dev, 1)
         yield dev
     finally:
@@ -123,12 +127,12 @@ def device() -> Iterator['Device']:
 
 def status() -> None:
     states = ('open', 'playing', 'paused', 'end', 'no card', 'no file', 'bad file',
-              'read error', 'audio error', 'USB')
+              'read error', 'audio error', 'USB', 'arcade')
     with device() as dev:
         dev.write(1, b'STAT', 2000)
         reply = bytes(dev.read(129, 64, 3000))
         if len(reply) not in (32, 36, 48):
-            raise ValueError('需要 SDVideo 固件')
+            raise ValueError('需要 SDVideo 或 Arcade 固件')
         state, index, total, shown, late, remaining, duty, muted = struct.unpack_from('<8I', reply)
         volume = int.from_bytes(reply[32:36], 'little') if len(reply) >= 36 else 1
         panel = ''
@@ -142,7 +146,7 @@ def status() -> None:
 def play(source: Path, fps: int, start: float, duration: float | None, audio: bool) -> None:
     player = None
     try:
-        with device() as dev, closing(decode(source, fps, start, duration)) as frames:
+        with device(streaming=True) as dev, closing(decode(source, fps, start, duration)) as frames:
             first = None
             count = skipped = 0
             token = secrets.randbits(32)

@@ -28,7 +28,8 @@ $(TUSB)/.verified:
 	arm-none-eabi-gcc $(FLAGS) $< sound.c $(USB) -o $@
 %.bin: %.elf
 	arm-none-eabi-objcopy -O binary $< $@
-.SECONDARY: game.elf game.bin snake.elf snake.bin pawdrop.elf pawdrop.bin arcade.elf arcade.bin
+.SECONDARY: game.elf game.bin snake.elf snake.bin pawdrop.elf pawdrop.bin
+arcade.bin: arcade.elf
 clean:
 	rm -f game.elf game.bin snake.elf snake.bin pawdrop.elf pawdrop.bin arcade.elf arcade.bin video.elf video.bin clip.bin sdvideo.elf sdvideo.bin
 
@@ -52,9 +53,13 @@ flash-arcade: arcade
 	python3 flash.py Arcade
 ../Arcade.uf2: arcade.bin pack.py
 	python3 pack.py $< $@
-GAMES = arcade.c snake.c pawdrop.c game.c sky.c
+SD_SOURCES = sdio.c movie_file.c player.c pcm.c
+VENDOR = -DCFG_TUD_VENDOR=1 -DCFG_TUD_VENDOR_RX_BUFSIZE=0
+VENDOR_SRC = $(SRC)/class/vendor/vendor_device.c
+GAMES = arcade.c snake.c pawdrop.c game.c sky.c video.c $(SD_SOURCES)
+arcade.elf: storage.h player.h pcm.h
 arcade.elf: $(GAMES) game.ld board.h io.h arcade.h sound.h sound.c font.h Makefile $(wildcard usb/*) $(TUSB)/.verified
-	arm-none-eabi-gcc $(FLAGS) -DARCADE $(GAMES) sound.c $(USB) -o $@
+	arm-none-eabi-gcc $(FLAGS) $(VENDOR) -DARCADE $(GAMES) sound.c $(USB) $(VENDOR_SRC) -o $@
 
 .PHONY: video
 video: ../Video.uf2
@@ -66,13 +71,12 @@ clip.bin: ../Orbit.mp4 video.py
 sdvideo: ../SDVideo.uf2
 ../SDVideo.uf2: sdvideo.bin pack.py
 	python3 pack.py $< $@
-SD_SOURCES = sdio.c movie_file.c player.c pcm.c
 sdvideo.elf: VIDEO_EXTRA = -DSD_PLAYER $(SD_SOURCES)
 sdvideo.elf: $(SD_SOURCES) storage.h player.h pcm.h font.h
 video.elf: clip.bin
 video.elf sdvideo.elf: video.c game.ld board.h io.h arcade.h sound.h Makefile $(wildcard usb/*) $(TUSB)/.verified
-	arm-none-eabi-gcc $(FLAGS) -Wno-unused-function -DCFG_TUD_VENDOR=1 \
-	    -DCFG_TUD_VENDOR_RX_BUFSIZE=0 video.c $(VIDEO_EXTRA) $(USB) $(SRC)/class/vendor/vendor_device.c -o $@
+	arm-none-eabi-gcc $(FLAGS) -Wno-unused-function $(VENDOR) \
+	    video.c $(VIDEO_EXTRA) $(USB) $(VENDOR_SRC) -o $@
 # These files are inputs to the simulator even when a UF2 already exists.
 video.bin: video.elf
 sdvideo.bin: sdvideo.elf

@@ -16,7 +16,8 @@ static const struct {
     {"SNAKE", MINT, play_snake},
     {"PAW DROP", SUN, play_drop},
     {"QUICK PAW", SKY, play_paw},
-    {"SKY ACE", PINK, play_sky}
+    {"SKY ACE", PINK, play_sky},
+    {"SD VIDEO", GREEN, play_video}
 };
 enum { COUNT=sizeof games/sizeof games[0] };
 static unsigned selected,previous,pending;
@@ -67,19 +68,19 @@ static void release_keys(void) {
 }
 
 static void icon(int x,int y,unsigned index) {
-    rect(x,y,22,21,NIGHT);
+    rect(x,y+2,22,17,NIGHT);
     if (index==0) {
         rect(x+3,y+6,5,11,MINT); rect(x+3,y+13,12,4,MINT);
         rect(x+11,y+8,5,9,MINT); rect(x+10,y+5,9,7,MINT);
         rect(x+12,y+6,2,2,NIGHT); rect(x+16,y+6,2,2,NIGHT);
-        rect(x+3,y+2,4,3,RED); rect(x+5,y+1,2,1,GREEN);
+        rect(x+3,y+2,4,3,RED); rect(x+5,y+2,2,1,GREEN);
     } else if (index==1) {
         for (int i=0;i<3;i++) {
             rect(x+3+6*i,y+13,5,5,i==1?PINK:SKY);
             rect(x+4+6*i,y+14,2,1,WHITE);
         }
         rect(x+3,y+7,5,5,SKY); rect(x+9,y+5,5,5,SUN);
-        rect(x+15,y+5,5,5,SUN); rect(x+15,y+1,5,3,SUN);
+        rect(x+15,y+5,5,5,SUN); rect(x+15,y+2,5,2,SUN);
     } else if (index==2) {
         rect(x+3,y+8,16,10,SKY);
         for (int i=0;i<5;i++) {
@@ -89,10 +90,14 @@ static void icon(int x,int y,unsigned index) {
         rect(x+6,y+10,2,4,NIGHT); rect(x+14,y+10,2,4,NIGHT);
         rect(x+10,y+14,2,1,NIGHT);
         rect(x+1,y+15,4,1,WHITE); rect(x+17,y+15,4,1,WHITE);
-    } else {
+    } else if (index==3) {
         for (int i=0;i<8;i++) rect(x+10-i,y+5+i,2+2*i,2,PINK);
         rect(x+9,y+2,4,14,WHITE); rect(x+10,y+6,2,4,SKY);
         rect(x+6,y+14,10,2,WHITE); rect(x+10,y+16,2,3,SUN);
+    } else {
+        rect(x+2,y+4,18,13,GREEN);
+        rect(x+4,y+6,14,9,NIGHT);
+        for (int i=0;i<5;i++) rect(x+9+i,y+6+i,1,9-2*i,WHITE);
     }
 }
 
@@ -137,12 +142,12 @@ static void menu_b(void) {
 
 static void menu(void) {
     rect(0,0,WIDTH,HEIGHT,NIGHT);
-    center(3,"MEOW ARCADE",2,WHITE);
+    center(2,"MEOW ARCADE",2,WHITE);
     for (unsigned i=0;i<COUNT;i++) {
-        int y=20+i*23;
+        int y=16+i*19;
         bool active=selected==i;
         uint16_t c=active?games[i].color:CARD;
-        rect(6,y+2,148,17,c); rect(8,y,144,21,c);
+        rect(6,y+4,148,13,c); rect(8,y+2,144,17,c);
         icon(10,y,i);
         label(41,y+7,games[i].name,1,active?NIGHT:WHITE);
         if (active) {
@@ -172,9 +177,14 @@ void reset(void) {
         else if (hit&NAV_NEXT) selected=(selected+1)%COUNT;
         else if (hit&OPEN) {
             release_keys();
-            sound_init();
-            games[selected].play();
-            sound_shutdown();
+            if (games[selected].play==play_video) {
+                play_video();
+                init_screen(); // restore the games' continuous SPI window
+            } else {
+                sound_init();
+                games[selected].play();
+                sound_shutdown();
+            }
             led(false,false);
             // Show the menu before waiting for B to be released.
             previous=keys();

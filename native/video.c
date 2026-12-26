@@ -1,5 +1,9 @@
 // USB-only version loops its built-in clip. The SD player releases LCD
 // chip select during SDIO traffic and resumes on a fresh pixel boundary.
+#ifdef ARCADE
+// Only this translation unit uses the movie panel driver in the arcade.
+#define SD_PLAYER
+#endif
 #ifndef SD_PLAYER
 #define LCD_CONTINUOUS_WRITE
 #endif
@@ -7,8 +11,10 @@
 #include "tusb.h"
 #include <string.h>
 
+#ifndef ARCADE
 static uint32_t used, last_rx, sequence;
 static bool receiving, complete;
+#endif
 
 #ifdef SD_PLAYER
 #include "player.h"
@@ -25,6 +31,9 @@ void player_message(const char *title,const char *action) {
     rect(0,0,WIDTH,HEIGHT,__builtin_bswap16(INK));
     center(43,title,2,WHITE);
     center(76,action,1,__builtin_bswap16(SKY));
+#ifdef ARCADE
+    center(96,"HOLD B MENU",1,WHITE);
+#endif
     display();
 }
 #else
@@ -63,8 +72,14 @@ static void video_init(void) {
         while ((REG(0x40023c00u)&15)!=2) {}
         REG(0x40023808u)=(REG(0x40023808u)&~0x1cf3u)|BIT(12)|2;
         while ((REG(0x40023808u)&12)!=8) {}
+#ifdef ARCADE
+        uint32_t now=TICK;
+#endif
         REG(0x40000028u)=47999;
         REG(0x40000014u)=1;
+#ifdef ARCADE
+        TICK=now; // updating the prescaler clears TIM2
+#endif
     }
     REG(0x40023830u)|=BIT(21);
 #ifndef SD_PLAYER
@@ -173,12 +188,19 @@ void panel_reset(bool test) {
     panel_setup();
     // wait_ms() services USB during setup. Once a header arrives, USB owns
     // frame until the main loop displays it or abandons the transfer.
-    if (!test || receiving || complete) return;
+    if (!test) return;
+#ifndef ARCADE
+    if (receiving || complete) return;
+#endif
     rect(0,0,WIDTH,HEIGHT,__builtin_bswap16(INK));
     center(34,"SD VIDEO",2,WHITE);
     const uint16_t bars[]={RED,GOLD,GREEN,SKY};
     for (int i=0;i<4;i++) rect(24+28*i,64,28,14,__builtin_bswap16(bars[i]));
+#ifdef ARCADE
+    center(93,"HOLD B MENU",1,__builtin_bswap16(SKY));
+#else
     center(93,"READY",1,__builtin_bswap16(SKY));
+#endif
     display();
     wait_ms(650);
 }
@@ -188,7 +210,9 @@ void panel_reset(bool test) {
 // image is displayed. The host waits for an acknowledgement before reuse.
 void tud_vendor_rx_cb(uint8_t itf,const uint8_t *data,uint16_t n) {
     (void)itf;
+#ifndef ARCADE
     if (complete) return;
+#endif
 #ifdef SD_PLAYER
     if (n==16 && data[0]=='R' && data[1]=='E' && data[2]=='S' && data[3]=='M') {
         uint32_t resume[3];
@@ -212,6 +236,7 @@ void tud_vendor_rx_cb(uint8_t itf,const uint8_t *data,uint16_t n) {
         return;
     }
 #endif
+#ifndef ARCADE
     if (n==8 && data[0]=='M' && data[1]=='B' && data[2]=='V' && data[3]=='1') {
 #ifdef SD_PLAYER
         player_suspend();
@@ -228,8 +253,33 @@ void tud_vendor_rx_cb(uint8_t itf,const uint8_t *data,uint16_t n) {
         return;
     }
     last_rx=TICK;
+#endif
 }
 
+#ifdef ARCADE
+void play_video(void) {
+    // The games use HSI and continuous LCD writes. Leave the USB PLL
+    // running throughout, but use it as the CPU clock only for movies.
+    finish();
+    video_init();
+    player_init();
+    panel_reset(false);
+    update_key(false);
+    while (!leave_game()) {
+        update_poll();
+        update_key(!(REG(GPIOA+16)&BIT(5)));
+        player_poll(frame);
+    }
+    player_exit();
+    REG(0x40023808u)&=~3u;
+    while (REG(0x40023808u)&12) {}
+    REG(0x40023808u)&=~0x1cf0u;
+    uint32_t now=TICK;
+    REG(0x40000028u)=15999;
+    REG(0x40000014u)=1;
+    TICK=now;
+}
+#else
 void reset(void) {
     board_init();
     button(GPIOA,5);
@@ -273,3 +323,4 @@ void reset(void) {
         }
     }
 }
+#endif

@@ -125,7 +125,7 @@ static void __attribute__((unused)) init_screen(void) {
     begin_frame_write();
 #endif
 }
-static void present(void) {
+static void __attribute__((unused)) present(void) {
 #ifndef LCD_CONTINUOUS_WRITE
     begin_frame_write();
 #endif
