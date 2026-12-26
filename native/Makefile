@@ -1,6 +1,19 @@
-.PHONY: all snake clean flash
-all: ../Arcade.uf2 ../QuickPaw.uf2 ../Snake.uf2 ../PawDrop.uf2
-snake: ../Snake.uf2
+GAMES := arcade quickpaw snake pawdrop
+FIRMWARE := $(GAMES) sdvideo video
+FLASH := $(addprefix flash-,$(FIRMWARE))
+PROGRAMS := arcade game snake pawdrop sdvideo video
+
+.PHONY: all $(FIRMWARE) $(FLASH) clean
+all: $(GAMES)
+arcade flash-arcade: ../Arcade.uf2
+quickpaw flash-quickpaw: ../QuickPaw.uf2
+snake flash-snake: ../Snake.uf2
+pawdrop flash-pawdrop: ../PawDrop.uf2
+sdvideo flash-sdvideo: ../SDVideo.uf2
+video flash-video: ../Video.uf2
+
+$(FLASH):
+	python3 flash.py $(basename $(notdir $<))
 
 TUSB = .deps/tinyusb-0.18.0
 SRC = $(TUSB)/src
@@ -19,64 +32,47 @@ $(TUSB)/.verified:
 	tar -xzf .deps/tinyusb.tar.gz -C .deps tinyusb-0.18.0/src tinyusb-0.18.0/LICENSE
 	touch $@
 
-../QuickPaw.uf2: game.bin pack.py
-	python3 pack.py $< $@
-../Snake.uf2: snake.bin pack.py
-	python3 pack.py $< $@
+../Arcade.uf2: arcade.bin
+../QuickPaw.uf2: game.bin
+../Snake.uf2: snake.bin
+../PawDrop.uf2: pawdrop.bin
+../SDVideo.uf2: sdvideo.bin
+../Video.uf2: video.bin
+../Arcade.uf2 ../QuickPaw.uf2 ../Snake.uf2 ../PawDrop.uf2 ../SDVideo.uf2 ../Video.uf2: pack.py
+	python3 pack.py $(filter %.bin,$^) $@
 
-%.elf: %.c game.ld board.h io.h arcade.h sound.h sound.c Makefile $(wildcard usb/*) $(TUSB)/.verified
-	arm-none-eabi-gcc $(FLAGS) $< sound.c $(USB) -o $@
-%.bin: %.elf
+# Explicit targets keep simulator inputs available even with tracked UF2 files.
+$(addsuffix .bin,$(PROGRAMS)): %.bin: %.elf
 	arm-none-eabi-objcopy -O binary $< $@
-.SECONDARY: game.elf game.bin snake.elf snake.bin pawdrop.elf pawdrop.bin
-arcade.bin: arcade.elf
-clean:
-	rm -f game.elf game.bin snake.elf snake.bin pawdrop.elf pawdrop.bin arcade.elf arcade.bin video.elf video.bin clip.bin sdvideo.elf sdvideo.bin
 
-flash: ../Snake.uf2
-	python3 flash.py Snake
-.PHONY: flash-paw
-flash-paw: ../QuickPaw.uf2
-	python3 flash.py QuickPaw
+COMMON := game.ld board.h io.h arcade.h sound.h Makefile $(wildcard usb/*) $(TUSB)/.verified
+SD_SOURCES := sdio.c movie_file.c player.c pcm.c
+VENDOR := -DCFG_TUD_VENDOR=1 -DCFG_TUD_VENDOR_RX_BUFSIZE=0
+VENDOR_SRC := $(SRC)/class/vendor/vendor_device.c
+ARCADE_SOURCES := arcade.c snake.c pawdrop.c game.c sky.c video.c $(SD_SOURCES)
 
-.PHONY: drop flash-drop
-drop: ../PawDrop.uf2
-flash-drop: drop
-	python3 flash.py PawDrop
-../PawDrop.uf2: pawdrop.bin pack.py
-	python3 pack.py $< $@
+game.elf snake.elf pawdrop.elf: %.elf: %.c sound.c $(COMMON)
+	arm-none-eabi-gcc $(FLAGS) $< sound.c $(USB) -o $@
 snake.elf pawdrop.elf: font.h
 
-.PHONY: arcade flash-arcade
-arcade: ../Arcade.uf2
-flash-arcade: arcade
-	python3 flash.py Arcade
-../Arcade.uf2: arcade.bin pack.py
-	python3 pack.py $< $@
-SD_SOURCES = sdio.c movie_file.c player.c pcm.c
-VENDOR = -DCFG_TUD_VENDOR=1 -DCFG_TUD_VENDOR_RX_BUFSIZE=0
-VENDOR_SRC = $(SRC)/class/vendor/vendor_device.c
-GAMES = arcade.c snake.c pawdrop.c game.c sky.c video.c $(SD_SOURCES)
-arcade.elf: storage.h player.h pcm.h
-arcade.elf: $(GAMES) game.ld board.h io.h arcade.h sound.h sound.c font.h Makefile $(wildcard usb/*) $(TUSB)/.verified
-	arm-none-eabi-gcc $(FLAGS) $(VENDOR) -DARCADE $(GAMES) sound.c $(USB) $(VENDOR_SRC) -o $@
+arcade.elf: $(ARCADE_SOURCES) sound.c font.h storage.h player.h pcm.h $(COMMON)
+	arm-none-eabi-gcc $(FLAGS) $(VENDOR) -DARCADE $(ARCADE_SOURCES) sound.c $(USB) $(VENDOR_SRC) -o $@
 
-.PHONY: video
-video: ../Video.uf2
-../Video.uf2: video.bin pack.py
-	python3 pack.py $< $@
 clip.bin: ../Orbit.mp4 video.py
 	uv run --python 3.12 --with pillow python video.py pack $< $@
-.PHONY: sdvideo
-sdvideo: ../SDVideo.uf2
-../SDVideo.uf2: sdvideo.bin pack.py
-	python3 pack.py $< $@
+video.elf: clip.bin
 sdvideo.elf: VIDEO_EXTRA = -DSD_PLAYER $(SD_SOURCES)
 sdvideo.elf: $(SD_SOURCES) storage.h player.h pcm.h font.h
-video.elf: clip.bin
-video.elf sdvideo.elf: video.c game.ld board.h io.h arcade.h sound.h Makefile $(wildcard usb/*) $(TUSB)/.verified
+video.elf sdvideo.elf: video.c $(COMMON)
 	arm-none-eabi-gcc $(FLAGS) -Wno-unused-function $(VENDOR) \
 	    video.c $(VIDEO_EXTRA) $(USB) $(VENDOR_SRC) -o $@
-# These files are inputs to the simulator even when a UF2 already exists.
-video.bin: video.elf
-sdvideo.bin: sdvideo.elf
+
+# Preserve the original commands for callers running make in native/.
+.PHONY: drop flash flash-paw flash-drop
+drop: pawdrop
+flash: flash-snake
+flash-paw: flash-quickpaw
+flash-drop: flash-pawdrop
+
+clean:
+	rm -f $(addsuffix .elf,$(PROGRAMS)) $(addsuffix .bin,$(PROGRAMS)) clip.bin

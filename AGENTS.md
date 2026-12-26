@@ -10,9 +10,9 @@
 
 Run these commands from the repository root with the Arm GNU toolchain and Python 3 installed. The first build downloads TinyUSB 0.18.0 and verifies its checksum.
 
-- `make -C native` builds Arcade, Quick Paw, Snake, and Paw Drop.
-- `make -C native sdvideo video` builds both standalone players. The USB demo requires FFmpeg and uses `uv` to run Python with Pillow.
-- `make -C native clean` removes intermediate binaries and preserves root-level UF2 images.
+- `make help` lists root commands. `make build` builds all six UF2 images. Use `make arcade` or `make sdvideo` for a single image.
+- `make clean` removes intermediate files and preserves UF2 images.
+- On macOS, `make flash` builds and installs Arcade via `dfu-util`. Use `make flash-<target>` for another image. Only flash a device when requested.
 
 ## Coding Style
 
@@ -20,13 +20,9 @@ Use four spaces in C and Python, and tabs for Makefile recipes. Follow existing 
 
 ## Testing
 
-Tracked UF2 images can cause Make to skip the `.bin` and `.elf` files required by Unicorn. Build them explicitly before running the menu regression check.
+Run `make test` from the repository root. Install FFmpeg and uv for this suite and the standalone USB video build. Make prepares the simulator inputs and uv supplies Python dependencies. No hardware is required.
 
-```sh
-make -C native arcade.bin game.bin snake.bin pawdrop.bin all
-cd native
-uv run --with unicorn --python 3.12 python check_arcade.py
-```
+For a focused check, build the relevant image first, then run its script from `native/`. For example, use `make arcade` followed by `cd native && uv run --python 3.12 --with unicorn python check_arcade.py`.
 
 Run `check.py` for Quick Paw or substitute a focused script such as `check_arcade_video.py` for playback transitions. Add regression cases to the relevant `check_<feature>.py`. Report emulator results and physical device observations separately.
 

@@ -23,13 +23,12 @@
 
 ### 在 macOS 上更新
 
-掌机已运行本项目固件时，安装 Python 3 和 `dfu-util`，只连接一台掌机。在仓库根目录执行以下命令即可刷入现成的合集。
+只连接一台掌机，安装 Python 3 和 `dfu-util`。在仓库根目录按需选择一条命令。
 
-```sh
-python3 native/flash.py Arcade
-```
+- `python3 native/flash.py Arcade` 直接刷入现成的合集，无需编译。刷其他固件时，替换文件名并省略 `.uf2`。
+- `make flash` 从源码构建并刷入合集，需要先安装[构建工具](#构建与测试)。
 
-换用其他固件时，把 `Arcade` 换成文件名，省略 `.uf2`。脚本会检查板型，写入后等待 USB 更新接口重新上线。若识别失败，可在游戏标题页或播放器中长按 ↓ 约 2.5 秒进入下载模式，或按上面的 A + RESET 步骤手动刷入。
+掌机运行本项目固件时，脚本会自动请求进入下载模式，核对板型，写入后等待 USB 更新接口重新上线。若识别失败，可在游戏标题页或播放器中长按 ↓ 约 2.5 秒进入下载模式，或按上面的 A + RESET 步骤手动刷入。
 
 ## 游戏操作
 
@@ -94,43 +93,22 @@ uv run --python 3.12 --with pyusb python native/video.py status
 
 ## 构建与测试
 
-### 编译固件
+所有命令都在**仓库根目录**运行。用 `make help` 查看命令列表。
 
-安装 Make、Python 3 和 Arm GNU 工具链（`arm-none-eabi-gcc`、`arm-none-eabi-objcopy`、`arm-none-eabi-nm`）。确认 `curl`、`shasum` 和 `tar` 可用后，在仓库根目录运行下列命令。首次构建会下载 [TinyUSB 0.18.0](https://github.com/hathach/tinyusb/releases/tag/0.18.0) 并校验 SHA-256，许可见 [TinyUSB-LICENSE.txt](native/TinyUSB-LICENSE.txt)。
+- 编译需要 GNU Make、Arm GNU 工具链（`arm-none-eabi`）和 Python 3。首次构建用 `curl`、`shasum` 和 `tar` 下载、校验并解压 [TinyUSB 0.18.0](https://github.com/hathach/tinyusb/releases/tag/0.18.0)（[许可证](native/TinyUSB-LICENSE.txt)）。
+- 构建 USB 播放器或运行完整测试还需要 FFmpeg 和 uv。uv 会自动准备 Python 3.12 和所需的包。
 
-| 命令 | 输出或用途 |
+| 命令 | 用途 |
 | --- | --- |
-| `make -C native` | 构建合集和三个独立游戏，UF2 输出到仓库根目录 |
-| `make -C native arcade` | 只构建合集 |
-| `make -C native sdvideo` | 构建 SD 独立播放器 |
-| `make -C native video` | 构建 USB 播放器，需 FFmpeg 和 uv，构建时通过 Pillow 处理内置短片 |
-| `make -C native clean` | 清理中间文件，保留根目录的 UF2 |
+| `make` 或 `make build` | 构建全部 6 个固件，UF2 输出到仓库根目录 |
+| `make arcade` | 只构建游戏与视频合集 |
+| `make test` | 自动构建并运行全部离线检查，无需连接掌机 |
+| `make flash` | 构建并刷入合集，等同于 `make flash-arcade`（macOS） |
+| `make clean` | 清理中间文件，保留 UF2 和已下载的依赖 |
 
-在 macOS 上执行 `make -C native flash-arcade` 会构建合集并立即刷入连接的掌机。其他构建目标和依赖见 [native/Makefile](native/Makefile)。
+单独构建或刷入其他固件时，将 `arcade` 换成 `snake`、`pawdrop`、`quickpaw`、`sdvideo` 或 `video`。例如，`make sdvideo` 只编译 SD 独立播放器，`make flash-sdvideo` 会编译并写入掌机。
 
-### 离线验证
-
-安装 uv 和 FFmpeg 后，从仓库根目录运行。仓库已提供 UF2 文件，Make 可能跳过模拟器所需的中间文件，因此先显式生成 `.bin` 和对应的 `.elf`。以下检查无需连接掌机。
-
-```sh
-make -C native arcade.bin game.bin snake.bin pawdrop.bin all sdvideo video
-python3 native/check_convert_sd.py
-uv run --python 3.12 --with pyusb python native/check_video_usb.py
-
-cd native
-uv run --python 3.12 --with unicorn python check_arcade.py
-uv run --python 3.12 --with unicorn python check_arcade_video.py
-```
-
-前两项检查覆盖视频转码和 USB 接口兼容性。后两项用 Unicorn 模拟菜单操作、游戏进出和视频续播。按需替换最后一条命令中的脚本名。
-
-| 检查内容 | 脚本 |
-| --- | --- |
-| 喵爪反应赛、贪吃蛇、喵星方块、空战王牌 | `check.py`、`check_snake.py`、`check_drop.py`、`check_sky.py` |
-| 独立播放器 | `check_sdvideo.py`、`check_video.py` |
-| 长按进入下载模式 | `check_update.py` |
-
-模拟检查覆盖固件逻辑。屏幕显示、蜂鸣器音量、实际读卡和 USB 刷写仍需在掌机上验证。
+`make test` 用 Unicorn 模拟游戏、菜单切换、视频播放和进入下载模式的操作，同时检查视频转码和 USB 接口兼容性。屏幕显示、蜂鸣器音量、实际读卡和 USB 刷写仍需在掌机上验证。
 
 ## MicroPython 版喵爪反应赛
 
