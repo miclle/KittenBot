@@ -1,5 +1,6 @@
 """Run after make with uv run --with unicorn --python 3.12 python check_snake.py."""
 import struct
+from check_sound import watch_pwm, check_pwm
 import subprocess
 from pathlib import Path
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
@@ -128,7 +129,9 @@ def spi(cpu, access, addr, size, value, user):
 machine.hook_add(UC_HOOK_CODE, draw, begin=symbols['draw'], end=symbols['draw'])
 machine.hook_add(UC_HOOK_MEM_READ, tick, begin=0x40000024, end=0x40000024)
 machine.hook_add(UC_HOOK_MEM_WRITE, spi, begin=0x4000380c, end=0x4000380c)
+periods=watch_pwm(machine)
 machine.emu_start(entry, base+len(image), count=600000000)
+check_pwm(periods,[910,950,950,660])
 # One window at startup, then exactly one uninterrupted RGB565 frame per
 # draw, even across pause, restart, changes of direction and score updates.
 window = bytes.fromhex('2a 0000 007f 2b 0000 009f 2c')

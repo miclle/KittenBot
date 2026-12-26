@@ -33,6 +33,7 @@ static void sample(void) {
     unsigned keys=((a>>7)&1)|(((b>>2)&1)<<RIGHT)|(((a>>5)&1)<<DOWN)
         |(((a>>6)&1)<<UP)|(((b>>9)&1)<<A)|(((c>>3)&1)<<B);
     uint32_t t=TICK;
+    sound_poll(t);
     for (unsigned k=0;k<6;k++) {
         if ((keys & ~held & BIT(k)) && t-changed[k]>=38) {
             edges|=BIT(k);
@@ -87,6 +88,7 @@ static void spawn(uint32_t now) {
 }
 
 static void start(uint32_t now) {
+    silence();
     for (int j=0;j<H;j++)
         for (int i=0;i<W;i++) pile[j][i]=0;
     mode=PLAY;
@@ -138,7 +140,9 @@ static void settle(uint32_t now) {
     rows+=n;
     score+=1+100*n*n;
     if (score>best) best=score;
+    enum Effect effect=n?SFX_CLEAR:(kind==STAR?SFX_STAR:SFX_LAND);
     spawn(now);
+    sound_play(mode==OVER?SFX_LOST:effect);
 }
 
 static unsigned speed(void) { return rows>=28?8:1+rows/4; }
@@ -152,6 +156,7 @@ static bool advance(uint32_t now,unsigned hit) {
         return false;
     }
     if (hit&BIT(B)) {
+        silence();
         mode=mode==PLAY?PAUSED:PLAY;
         fall=landed=repeat=now;
         return true;
@@ -165,7 +170,10 @@ static bool advance(uint32_t now,unsigned hit) {
         repeat=now+105;
     }
     if (dx && fits(piece,px+dx,py)) { px+=dx; dirty=true; }
-    if (hit&BIT(A)) dirty=rotate() || dirty;
+    if ((hit&BIT(A)) && rotate()) {
+        dirty=true;
+        if (!(hit&BIT(UP))) sound_play(SFX_ROTATE);
+    }
     if (hit&BIT(UP)) {
         py=bottom();
         settle(now);
@@ -327,6 +335,7 @@ void reset(void) {
     output(GPIOB,4,false); output(GPIOB,5,false);
     init_screen();
     update_init();
+    sound_init();
 #endif
     mode=TITLE;
     sample();

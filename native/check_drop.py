@@ -1,6 +1,7 @@
 """Exercise Paw Drop's ARM binary, including the actual SPI byte stream."""
 from pathlib import Path
 import struct
+from check_sound import watch_pwm, check_pwm
 import subprocess
 import sys
 
@@ -127,7 +128,9 @@ def draw(cpu,pc,size,user):
 cpu.hook_add(UC_HOOK_CODE,draw,begin=symbols['draw'],end=symbols['draw'])
 cpu.hook_add(UC_HOOK_MEM_READ,tick,begin=0x40000024,end=0x40000024)
 cpu.hook_add(UC_HOOK_MEM_WRITE,spi,begin=0x4000380c,end=0x4000380c)
+periods=watch_pwm(cpu)
 cpu.emu_start(entry,base+len(image),count=70000000)
+check_pwm(periods,[1350,800,620,2200,950])
 assert len(frames)==16 and frames[4]==frames[6] and frames[10]==frames[12]
 print('Paw Drop: 16 full frames, controls, gravity, pause, 2 rows, star, game over and retry passed')
 if len(sys.argv)>1:

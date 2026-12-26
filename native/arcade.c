@@ -6,7 +6,7 @@ static void scan_menu(void);
 #include "font.h"
 
 uint16_t frame[WIDTH][HEIGHT];
-enum { NAV_PREV=1, NAV_NEXT=2, OPEN=4, REFRESH=8 };
+enum { NAV_PREV=1, NAV_NEXT=2, OPEN=4, SOUND_KEY=8 };
 enum { NIGHT=0x1087, CARD=0x21ad, MINT=0x47d7, PINK=0xfc31, SUN=0xff0a };
 static const struct {
     const char *name;
@@ -15,7 +15,8 @@ static const struct {
 } games[]={
     {"SNAKE", MINT, play_snake},
     {"PAW DROP", SUN, play_drop},
-    {"QUICK PAW", SKY, play_paw}
+    {"QUICK PAW", SKY, play_paw},
+    {"SKY ACE", PINK, play_sky}
 };
 enum { COUNT=sizeof games/sizeof games[0] };
 static unsigned selected,previous,pending;
@@ -38,7 +39,7 @@ static unsigned keys(void) {
     unsigned a=~REG(GPIOA+16), b=~REG(GPIOB+16), c=~REG(GPIOC+16);
     return ((a&(BIT(6)|BIT(7)))?NAV_PREV:0)
         | (((a&BIT(5)) || (b&BIT(2)))?NAV_NEXT:0)
-        | ((b&BIT(9))?OPEN:0) | ((c&BIT(3))?REFRESH:0);
+        | ((b&BIT(9))?OPEN:0) | ((c&BIT(3))?SOUND_KEY:0);
 }
 
 static void scan_menu(void) {
@@ -79,7 +80,7 @@ static void icon(int x,int y,unsigned index) {
         }
         rect(x+3,y+7,5,5,SKY); rect(x+9,y+5,5,5,SUN);
         rect(x+15,y+5,5,5,SUN); rect(x+15,y+1,5,3,SUN);
-    } else {
+    } else if (index==2) {
         rect(x+3,y+8,16,10,SKY);
         for (int i=0;i<5;i++) {
             rect(x+3,y+3+i,1+i,1,SKY);
@@ -88,27 +89,69 @@ static void icon(int x,int y,unsigned index) {
         rect(x+6,y+10,2,4,NIGHT); rect(x+14,y+10,2,4,NIGHT);
         rect(x+10,y+14,2,1,NIGHT);
         rect(x+1,y+15,4,1,WHITE); rect(x+17,y+15,4,1,WHITE);
+    } else {
+        for (int i=0;i<8;i++) rect(x+10-i,y+5+i,2+2*i,2,PINK);
+        rect(x+9,y+2,4,14,WHITE); rect(x+10,y+6,2,4,SKY);
+        rect(x+6,y+14,10,2,WHITE); rect(x+10,y+16,2,3,SUN);
     }
+}
+
+static void sound_row(void) {
+    bool off=sound_muted();
+    uint16_t c=off?PINK:MINT;
+    // Button hint, speaker, state text and a slider readable without color.
+    rect(13,114,15,11,SKY);
+    label(18,116,"B",1,NIGHT);
+    rect(36,118,4,4,c);
+    for (int i=0;i<4;i++) rect(39+i,118-i,1,4+2*i,c);
+    if (off) {
+        for (int i=0;i<5;i++) {
+            rect(45+i,117+i,1,1,c);
+            rect(49-i,117+i,1,1,c);
+        }
+    } else {
+        rect(45,118,1,4,c);
+        rect(48,117,1,6,c);
+    }
+    label(56,116,"SOUND",1,WHITE);
+    label(91,116,off?"OFF":"ON",1,c);
+    rect(117,115,28,9,c);
+    rect(119,114,24,11,c);
+    rect(off?119:135,116,8,7,NIGHT);
+}
+
+// A tap changes sound on release. A hold keeps the LCD recovery shortcut.
+static void menu_b(void) {
+    while (keys()&SOUND_KEY) {
+        update_poll();
+        if (TICK-changed[3]>=1100) {
+            init_screen();
+            release_keys();
+            return;
+        }
+    }
+    sound_toggle();
+    changed[3]=TICK; // Ignore bounce on release as well as on press.
+    previous&=~SOUND_KEY;
 }
 
 static void menu(void) {
     rect(0,0,WIDTH,HEIGHT,NIGHT);
-    center(6,"MEOW ARCADE",2,WHITE);
+    center(3,"MEOW ARCADE",2,WHITE);
     for (unsigned i=0;i<COUNT;i++) {
-        int y=26+i*28;
+        int y=20+i*23;
         bool active=selected==i;
         uint16_t c=active?games[i].color:CARD;
-        rect(6,y+2,148,21,c); rect(8,y,144,25,c);
-        icon(10,y+2,i);
-        label(41,y+9,games[i].name,1,active?NIGHT:WHITE);
+        rect(6,y+2,148,17,c); rect(8,y,144,21,c);
+        icon(10,y,i);
+        label(41,y+7,games[i].name,1,active?NIGHT:WHITE);
         if (active) {
-            rect(117,y+5,30,15,NIGHT);
-            label(123,y+9,"A",1,c);
-            for(int j=0;j<5;j++) rect(135+j,y+8+j,1,9-j*2,c);
+            rect(117,y+3,30,15,NIGHT);
+            label(123,y+7,"A",1,c);
+            for(int j=0;j<5;j++) rect(135+j,y+6+j,1,9-j*2,c);
         }
     }
-    center(115,"HOLD B   MENU",1,SKY);
-    for (int i=0;i<4;i++) rect(83+i,115+i,1,7-2*i,SKY);
+    sound_row();
     present();
 }
 
@@ -129,14 +172,16 @@ void reset(void) {
         else if (hit&NAV_NEXT) selected=(selected+1)%COUNT;
         else if (hit&OPEN) {
             release_keys();
+            sound_init();
             games[selected].play();
+            sound_shutdown();
             led(false,false);
             // Show the menu before waiting for B to be released.
             previous=keys();
             menu();
             release_keys();
             continue;
-        } else if (hit&REFRESH) init_screen();
+        } else if (hit&SOUND_KEY) menu_b();
         menu();
     }
 }

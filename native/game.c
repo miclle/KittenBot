@@ -1,27 +1,26 @@
 #ifdef ARCADE
 #define LCD_CONTINUOUS_WRITE
+#endif
 static void poll_paw(void);
 #define SCREEN_POLL poll_paw
-#else
-#define SCREEN_POLL update_poll
-#endif
 #include "board.h"
 
 #ifdef ARCADE
 #include "font.h"
+#endif
 // Remember B even if the whole tap occurs during a display transfer.
 static bool back;
 static void poll_paw(void) {
     update_poll();
+    sound_poll(TICK);
+#ifdef ARCADE
     if (!(REG(GPIOC+16)&BIT(3))) back=true;
+#endif
 }
 static bool paw_exit(void) {
     poll_paw();
     return back;
 }
-#else
-static inline bool paw_exit(void) { return false; }
-#endif
 
 // Three columns per glyph, five bits per column.
 static const uint8_t glyph[91][3] = {
@@ -73,14 +72,10 @@ static void card(const char *title,uint16_t color,unsigned streak) {
     present();
 }
 static bool rest(uint32_t ms) {
-#ifdef ARCADE
     uint32_t start=TICK;
     while (TICK-start<ms) {
         if (paw_exit()) return true;
     }
-#else
-    wait_ms(ms);
-#endif
     return false;
 }
 
@@ -95,6 +90,7 @@ void reset(void) {
     button(GPIOA,5);
     init_screen();
     update_init();
+    sound_init();
 #endif
     rect(0,0,WIDTH,HEIGHT,INK);
     rect(0,0,WIDTH,1,WHITE);
@@ -123,11 +119,7 @@ void reset(void) {
         led(true,false);
         card("WAIT",RED,streak);
         while (pressed()) { if (paw_exit()) return; }
-#ifdef ARCADE
         if (rest(30)) return;
-#else
-        wait_ms(30);
-#endif
         rng=(rng ^ TICK)*1664525u+1013904223u;
         uint32_t delay=1100+rng%2600, t=TICK;
         while (!pressed() && TICK-t<delay) { if (paw_exit()) return; }
@@ -138,7 +130,10 @@ void reset(void) {
         }
         if(!early) {
             led(false,true);
+            // Start the cue only once GO is visible and the response counts.
             t=TICK;
+            sound_play(SFX_GO);
+            sound_poll(t);
             uint32_t limit=900-100*streak;
             while (!pressed() && TICK-t<limit) { if (paw_exit()) return; }
             uint32_t ms=TICK-t;
@@ -154,11 +149,14 @@ void reset(void) {
             }
         }
         led(false,false);
+        silence();
         if(success) {
             streak++;
+            sound_play(streak==5?SFX_WON:SFX_SUCCESS);
             card(streak==5?"WIN!":"YES!",GREEN,streak);
         } else {
             streak=0;
+            sound_play(early?SFX_EARLY:SFX_SLOW);
             card(early?"EARLY":"SLOW",RED,0);
         }
         for(unsigned i=0;i<(success?streak:3);i++) {

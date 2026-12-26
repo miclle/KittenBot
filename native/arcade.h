@@ -4,6 +4,7 @@
 void play_snake(void);
 void play_drop(void);
 void play_paw(void);
+void play_sky(void);
 bool leave_game(void);
 #else
 static inline bool leave_game(void) { return false; }

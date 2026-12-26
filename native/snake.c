@@ -29,6 +29,7 @@ static uint32_t buttons(void) {
 static void sample_buttons(void) {
     update_poll();
     uint32_t current=buttons(), edges=current & ~previous, now=TICK;
+    sound_poll(now);
     update_key(state==TITLE && (current & BIT(DOWN)));
     previous=current;
     for (unsigned i=0;i<6;i++) {
@@ -56,6 +57,7 @@ static void place_food(void) {
 }
 
 static void start(uint32_t now) {
+    silence();
     length=INITIAL;
     for (unsigned i=0;i<length;i++) body[i]=6*COLS+6-i;
     food=6*COLS+11;
@@ -74,6 +76,7 @@ static void step(void) {
     x+=(direction==RIGHT)-(direction==LEFT);
     y+=(direction==DOWN)-(direction==UP);
     if (x<0 || y<0 || x>=COLS || y>=ROWS) {
+        sound_play(SFX_LOST);
         state=LOST;
         return;
     }
@@ -81,6 +84,7 @@ static void step(void) {
     bool eat=next==food;
     // Moving onto the old tail is legal when it moves away on this tick.
     if (occupied(next,length-!eat)) {
+        sound_play(SFX_LOST);
         state=LOST;
         return;
     }
@@ -89,6 +93,7 @@ static void step(void) {
     body[0]=next;
     if (eat) {
         if (length-INITIAL>best) best=length-INITIAL;
+        sound_play(length==CELLS?SFX_WON:SFX_APPLE);
         if (length==CELLS) state=WON;
         else place_food();
     }
@@ -204,6 +209,7 @@ void reset(void) {
     output(GPIOB,4,false); output(GPIOB,5,false);
     init_screen();
     update_init();
+    sound_init();
 #endif
     state=TITLE;
 #ifndef ARCADE
@@ -226,6 +232,7 @@ void reset(void) {
         if ((event&BIT(KEY_A)) && (state==TITLE || state==LOST || state==WON)) {
             start(now);
         } else if ((event&BIT(KEY_B)) && (state==PLAY || state==PAUSE)) {
+            silence();
             state=state==PLAY?PAUSE:PLAY;
             queued=0;
 #ifndef ARCADE

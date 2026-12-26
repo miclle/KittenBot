@@ -24,8 +24,8 @@ $(TUSB)/.verified:
 ../Snake.uf2: snake.bin pack.py
 	python3 pack.py $< $@
 
-%.elf: %.c game.ld board.h arcade.h Makefile $(wildcard usb/*) $(TUSB)/.verified
-	arm-none-eabi-gcc $(FLAGS) $< $(USB) -o $@
+%.elf: %.c game.ld board.h io.h arcade.h sound.h sound.c Makefile $(wildcard usb/*) $(TUSB)/.verified
+	arm-none-eabi-gcc $(FLAGS) $< sound.c $(USB) -o $@
 %.bin: %.elf
 	arm-none-eabi-objcopy -O binary $< $@
 .SECONDARY: game.elf game.bin snake.elf snake.bin pawdrop.elf pawdrop.bin arcade.elf arcade.bin
@@ -52,6 +52,6 @@ flash-arcade: arcade
 	python3 flash.py Arcade
 ../Arcade.uf2: arcade.bin pack.py
 	python3 pack.py $< $@
-GAMES = arcade.c snake.c pawdrop.c game.c
-arcade.elf: $(GAMES) game.ld board.h arcade.h font.h Makefile $(wildcard usb/*) $(TUSB)/.verified
-	arm-none-eabi-gcc $(FLAGS) -DARCADE $(GAMES) $(USB) -o $@
+GAMES = arcade.c snake.c pawdrop.c game.c sky.c
+arcade.elf: $(GAMES) game.ld board.h io.h arcade.h sound.h sound.c font.h Makefile $(wildcard usb/*) $(TUSB)/.verified
+	arm-none-eabi-gcc $(FLAGS) -DARCADE $(GAMES) sound.c $(USB) -o $@

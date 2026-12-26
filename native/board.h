@@ -4,13 +4,8 @@
 #include <stdbool.h>
 #include "usb/update.h"
 #include "arcade.h"
-#define REG(p) (*(volatile uint32_t *)(p))
-#define GPIOA 0x40020000u
-#define GPIOB 0x40020400u
-#define GPIOC 0x40020800u
-#define BIT(i) (1u << (i))
-#define BS(port) REG((port) + 0x18)
-#define TICK REG(0x40000024u)
+#include "io.h"
+#include "sound.h"
 #define RED 0xf9c9
 #define GREEN 0x37f2
 #define SKY 0x563f
@@ -27,10 +22,6 @@ const uintptr_t vectors[16] = {
 };
 #endif
 
-static void output(uint32_t port, unsigned n, bool hi) {
-    BS(port) = BIT(n + (hi ? 0 : 16));
-    REG(port) = (REG(port) & ~(3u << (2*n))) | BIT(2*n);
-}
 static void button(uint32_t port, unsigned n) {
     REG(port) &= ~(3u << (2*n));
     REG(port+12) = (REG(port+12) & ~(3u << (2*n))) | BIT(2*n);

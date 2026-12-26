@@ -1,5 +1,6 @@
 """Run after make with uv run --with unicorn --python 3.12 python check.py."""
 import struct
+from check_sound import watch_pwm, check_pwm
 import subprocess
 from pathlib import Path
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
@@ -63,7 +64,9 @@ def spi(cpu, access, addr, size, value, user):
     wire.append(value)
 
 machine.hook_add(UC_HOOK_MEM_WRITE, spi, begin=0x4000380c, end=0x4000380c)
+periods=watch_pwm(machine)
 machine.emu_start(entry, base+len(image), count=150000000)
+check_pwm(periods,[540,1800,970]+[1800,850]*4+[1800,660])
 window = bytes.fromhex('2a 0000 007f 2b 0000 009f 2c')
 start = wire.index(window)
 assert bytes.fromhex('36 40') in wire[:start]
