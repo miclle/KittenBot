@@ -1,0 +1,57 @@
+.PHONY: all snake clean flash
+all: ../Arcade.uf2 ../QuickPaw.uf2 ../Snake.uf2 ../PawDrop.uf2
+snake: ../Snake.uf2
+
+TUSB = .deps/tinyusb-0.18.0
+SRC = $(TUSB)/src
+DWC = $(SRC)/portable/synopsys/dwc2
+USB = usb/update.c usb/runtime.c $(SRC)/tusb.c $(SRC)/common/tusb_fifo.c \
+      $(SRC)/device/usbd.c $(SRC)/device/usbd_control.c \
+      $(SRC)/class/dfu/dfu_rt_device.c $(DWC)/dwc2_common.c $(DWC)/dcd_dwc2.c
+FLAGS = -std=gnu11 -mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -Werror \
+        -ffreestanding -nostdlib -ffunction-sections -fdata-sections \
+        -Iusb -I$(SRC) -Wl,--gc-sections -T game.ld
+
+$(TUSB)/.verified:
+	mkdir -p .deps
+	curl -fsSL https://codeload.github.com/hathach/tinyusb/tar.gz/refs/tags/0.18.0 -o .deps/tinyusb.tar.gz
+	echo 'e7fa1bd723213749a0362c79eaccc99e84c8adea8f0a63588c4e4812608b7aa9  .deps/tinyusb.tar.gz' | shasum -a 256 -c -
+	tar -xzf .deps/tinyusb.tar.gz -C .deps tinyusb-0.18.0/src tinyusb-0.18.0/LICENSE
+	touch $@
+
+../QuickPaw.uf2: game.bin pack.py
+	python3 pack.py $< $@
+../Snake.uf2: snake.bin pack.py
+	python3 pack.py $< $@
+
+%.elf: %.c game.ld board.h arcade.h Makefile $(wildcard usb/*) $(TUSB)/.verified
+	arm-none-eabi-gcc $(FLAGS) $< $(USB) -o $@
+%.bin: %.elf
+	arm-none-eabi-objcopy -O binary $< $@
+.SECONDARY: game.elf game.bin snake.elf snake.bin pawdrop.elf pawdrop.bin arcade.elf arcade.bin
+clean:
+	rm -f game.elf game.bin snake.elf snake.bin pawdrop.elf pawdrop.bin arcade.elf arcade.bin
+
+flash: ../Snake.uf2
+	python3 flash.py Snake
+.PHONY: flash-paw
+flash-paw: ../QuickPaw.uf2
+	python3 flash.py QuickPaw
+
+.PHONY: drop flash-drop
+drop: ../PawDrop.uf2
+flash-drop: drop
+	python3 flash.py PawDrop
+../PawDrop.uf2: pawdrop.bin pack.py
+	python3 pack.py $< $@
+snake.elf pawdrop.elf: font.h
+
+.PHONY: arcade flash-arcade
+arcade: ../Arcade.uf2
+flash-arcade: arcade
+	python3 flash.py Arcade
+../Arcade.uf2: arcade.bin pack.py
+	python3 pack.py $< $@
+GAMES = arcade.c snake.c pawdrop.c game.c
+arcade.elf: $(GAMES) game.ld board.h arcade.h font.h Makefile $(wildcard usb/*) $(TUSB)/.verified
+	arm-none-eabi-gcc $(FLAGS) -DARCADE $(GAMES) $(USB) -o $@
