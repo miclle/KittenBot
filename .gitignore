@@ -1,1 +1,8 @@
-/backup/Meowbit-MicroPython-20201023.uf2
+# Local firmware backups and converted SD movies
+/backup/
+*.[mM][bB][vV]
+
+# Python and macOS
+__pycache__/
+*.pyc
+.DS_Store

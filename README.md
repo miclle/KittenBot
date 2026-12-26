@@ -2,6 +2,8 @@
 
 适用于 KittenBot MeowBit XUEERSI（STM32F401xE，160 × 128）。
 
+当前固件位于仓库根目录。下文的 `backup/` 路径指本地备份，克隆仓库时不会包含该目录。此前提交过的备份可在 [004221e 的备份目录](https://github.com/miclle/KittenBot/tree/004221e7e0f4ebaf3ae0286da3366dd54895d8a4/backup) 中查找。
+
 ## 游戏与视频菜单 · Arcade.uf2
 
 开机进入 **MEOW ARCADE**。按 ↑ 或 ← 选上一项，按 ↓ 或 → 选下一项，可以从第一项循环到最后一项。按 A 进入游戏标题页，松开后再按 A 开局。看电影时，从第一项按 **↑、A** 进入最后一项 `SD VIDEO`。四个游戏和播放器共用 [Arcade.uf2](Arcade.uf2)，无需反复刷机。

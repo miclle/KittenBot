@@ -1,5 +1,4 @@
 /.deps/
-/__pycache__/
 
 /*.elf
 /*.bin
