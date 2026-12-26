@@ -130,7 +130,8 @@ static void menu_b(void) {
     while (keys()&SOUND_KEY) {
         update_poll();
         if (TICK-changed[3]>=1100) {
-            init_screen();
+            prepare_menu_panel(true);
+            begin_frame_write();
             release_keys();
             return;
         }
@@ -179,7 +180,8 @@ void reset(void) {
             release_keys();
             if (games[selected].play==play_video) {
                 play_video();
-                init_screen(); // restore the games' continuous SPI window
+                prepare_menu_panel(false);
+                begin_frame_write();
             } else {
                 sound_init();
                 games[selected].play();

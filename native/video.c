@@ -257,6 +257,29 @@ void tud_vendor_rx_cb(uint8_t itf,const uint8_t *data,uint16_t n) {
 }
 
 #ifdef ARCADE
+// Called with the game clock restored. Both renderers use the same
+// panel orientation and pixel format, so keep a working panel awake.
+void prepare_menu_panel(bool force_reset) {
+    finish();
+    if (!force_reset) {
+        readable=panel_ok();
+        if (!readable) {
+            wait_ms(20);
+            readable=panel_ok();
+        }
+    }
+    if (force_reset || !readable) {
+        if (!force_reset) recoveries++;
+        init_screen();
+        readable=panel_ok();
+    }
+    // Leave CS high while switching SPI2 from movie TX-only mode to
+    // full duplex. The menu opens a fresh window before sending pixels.
+    SPI2_CR1&=~BIT(6);
+    SPI2_CR1&=~(BIT(15)|BIT(14));
+    SPI2_CR1|=BIT(6);
+}
+
 void play_video(void) {
     // The games use HSI and continuous LCD writes. Leave the USB PLL
     // running throughout, but use it as the CPU clock only for movies.

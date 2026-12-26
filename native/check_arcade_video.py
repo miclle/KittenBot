@@ -38,6 +38,9 @@ boundary = 0
 half = 0
 frames = []
 packet = None
+menu_wire = bytearray()
+menu_reads = []
+reset_pulses = 0
 
 
 def put(a, value):
@@ -61,6 +64,11 @@ def mock(machine, pc, size, user):
     result = 1
     if pc == addr['update_init']:
         put(0x40023800, 1 << 25)  # USB PLL ready
+    elif pc == addr['lcd_read']:
+        reg = cpu.reg_read(UC_ARM_REG_R0)
+        result = {10: 0x9c, 11: 0x40}[reg]
+        if get(addr['state']) == 10 and menu_reads:
+            result = menu_reads.pop(0)
     elif pc == addr['card_init']:
         put(0x40023844, 1 << 11)
         result = int(card)
@@ -100,8 +108,12 @@ def tick(machine, pc, size, user):
 
 
 def write(machine, access, a, size, value, user):
-    global boundary, half
-    if a == 0x40000400 and value:
+    global boundary, half, reset_pulses
+    if a == 0x40020418 and value & (1 << 26):  # PB10 low resets the LCD
+        reset_pulses += 1
+    elif a == 0x4000380c and get(addr['state']) == 10:
+        menu_wire.append(value)
+    elif a == 0x40000400 and value:
         boundary, half = clock+125, 0
     elif a == 0x40026008:
         put(0x40026000, get(0x40026000) & ~value)
@@ -116,9 +128,9 @@ def cfg(machine, access, a, size, value, user):
 
 
 cpu.hook_add(UC_HOOK_CODE, tick, begin=addr['update_poll'], end=addr['update_poll'])
-for fn in ('update_init', 'card_init', 'movie_open', 'movie_read'):
+for fn in ('update_init', 'lcd_read', 'card_init', 'movie_open', 'movie_read'):
     cpu.hook_add(UC_HOOK_CODE, mock, begin=addr[fn], end=addr[fn])
-for reg in (0x40000400, 0x40026008, 0x40003804):
+for reg in (0x40000400, 0x40026008, 0x40003804, 0x40020418, 0x4000380c):
     cpu.hook_add(UC_HOOK_MEM_WRITE, write, begin=reg, end=reg)
 cpu.hook_add(UC_HOOK_MEM_READ, cfg, begin=0x40023808, end=0x40023808)
 put(0x40003808, 3)
@@ -141,9 +153,23 @@ def tap(key, wait=110):
     run(wait)
 
 
-def back():
+def back(failures=0):
+    # Only fail readback after the player has stopped. One transient bad
+    # sample must not reset a working LCD. Two consecutive failures should.
+    menu_reads[:] = [0x08, 0x00]*failures
+    menu_wire.clear()
+    before = reset_pulses
     run(1200, 'B')
     run(1100)
+    assert reset_pulses-before == int(failures >= 2), (failures, reset_pulses-before)
+    assert not menu_reads
+    expected = 0x0800 if failures > 2 else 0x9c40
+    assert get(addr['lcd_state']) == expected
+    assert cpu.mem_read(addr['readable'], 1)[0] == (expected == 0x9c40)
+    pixels = cpu.mem_read(addr['frame'], 40960)
+    pixels[::2], pixels[1::2] = pixels[1::2], pixels[::2]
+    assert menu_wire.endswith(bytes.fromhex('2a 0000 007f 2b 0000 009f 2c') + pixels)
+    assert pixels[2*(38*128+102):2*(38*128+102)+2] == b'\x37\xf2'
     assert get(addr['selected']) == 4 and get(addr['state']) == 10
     assert get(0x40000028) == 15999 and not get(0x40023808)&0x1cff
     assert not get(0x40026040)&1 and not get(0x40000400) and not get(0x40000800)
@@ -194,7 +220,7 @@ assert not get(0x40000820)
 tap('A')
 saved = get(addr['position'])
 assert saved >= 240 and get(addr['state']) == 2
-back()
+back(failures=1)
 tap('R')
 tap('A')
 assert get(addr['selected']) == 0 and get(0x40000828) == 15
@@ -205,11 +231,11 @@ first = len(frames)
 tap('A', 1260)
 assert frames[first] == content(512+saved*43008+2048, 40960)
 assert get(addr['volume']) == 3 and get(0x40000820) == 256
-back()
+back(failures=2)
 tap('B')  # menu mute applies on entry
 tap('A', 1220)
 assert get(addr['state']) == 1 and not get(0x40000820)
-back()
+back(failures=3)
 packet = struct.pack('<4sIII', b'RESM', 50, count+1, 3)
 run(50)
 first = len(frames)
