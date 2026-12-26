@@ -61,8 +61,12 @@ static uint16_t frame[WIDTH][HEIGHT];
 static void send(uint8_t value) {
     while (!(SPI2_SR & BIT(1))) {}
     SPI2_DR=value;
+#ifndef SD_PLAYER
     while (!(SPI2_SR & BIT(0))) {}
     (void)SPI2_DR;
+#else
+    while (!(SPI2_SR & BIT(1))) {}
+#endif
 }
 static void finish(void) {
     while (SPI2_SR & BIT(7)) {}
@@ -76,9 +80,12 @@ static void cmd(uint8_t op) {
     while (SPI2_SR & BIT(7)) {}
     BS(GPIOA)=BIT(8);
 }
-static inline void begin_frame_write(void) {
+static inline void set_frame_window(void) {
     cmd(0x2a); send(0); send(0); send(0); send(HEIGHT-1);
     cmd(0x2b); send(0); send(0); send(0); send(WIDTH-1);
+}
+static inline void begin_frame_write(void) {
+    set_frame_window();
     cmd(0x2c);
 }
 static void __attribute__((unused)) init_screen(void) {
@@ -95,6 +102,10 @@ static void __attribute__((unused)) init_screen(void) {
     REG(GPIOB+8)=(REG(GPIOB+8)&~0xcc000000u)|0x88000000u;
     REG(GPIOB)=(REG(GPIOB)&~0xfc000000u)|0x88000000u;
     SPI2_CR1=BIT(9)|BIT(8)|BIT(3)|BIT(2)|BIT(1)|BIT(0); // master, mode 3, 4 MHz
+#ifdef SD_PLAYER
+    // Use the same TX-only mode for commands and pixels at 24 MHz / 4.
+    SPI2_CR1|=BIT(15)|BIT(14);
+#endif
     SPI2_CR1|=BIT(6);
     wait_ms(80);
     BS(GPIOB)=BIT(10);

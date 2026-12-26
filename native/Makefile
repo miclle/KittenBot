@@ -30,7 +30,7 @@ $(TUSB)/.verified:
 	arm-none-eabi-objcopy -O binary $< $@
 .SECONDARY: game.elf game.bin snake.elf snake.bin pawdrop.elf pawdrop.bin arcade.elf arcade.bin
 clean:
-	rm -f game.elf game.bin snake.elf snake.bin pawdrop.elf pawdrop.bin arcade.elf arcade.bin
+	rm -f game.elf game.bin snake.elf snake.bin pawdrop.elf pawdrop.bin arcade.elf arcade.bin video.elf video.bin clip.bin sdvideo.elf sdvideo.bin
 
 flash: ../Snake.uf2
 	python3 flash.py Snake
@@ -55,3 +55,24 @@ flash-arcade: arcade
 GAMES = arcade.c snake.c pawdrop.c game.c sky.c
 arcade.elf: $(GAMES) game.ld board.h io.h arcade.h sound.h sound.c font.h Makefile $(wildcard usb/*) $(TUSB)/.verified
 	arm-none-eabi-gcc $(FLAGS) -DARCADE $(GAMES) sound.c $(USB) -o $@
+
+.PHONY: video
+video: ../Video.uf2
+../Video.uf2: video.bin pack.py
+	python3 pack.py $< $@
+clip.bin: ../Orbit.mp4 video.py
+	uv run --python 3.12 --with pillow python video.py pack $< $@
+.PHONY: sdvideo
+sdvideo: ../SDVideo.uf2
+../SDVideo.uf2: sdvideo.bin pack.py
+	python3 pack.py $< $@
+SD_SOURCES = sdio.c movie_file.c player.c pcm.c
+sdvideo.elf: VIDEO_EXTRA = -DSD_PLAYER $(SD_SOURCES)
+sdvideo.elf: $(SD_SOURCES) storage.h player.h pcm.h font.h
+video.elf: clip.bin
+video.elf sdvideo.elf: video.c game.ld board.h io.h arcade.h sound.h Makefile $(wildcard usb/*) $(TUSB)/.verified
+	arm-none-eabi-gcc $(FLAGS) -Wno-unused-function -DCFG_TUD_VENDOR=1 \
+	    -DCFG_TUD_VENDOR_RX_BUFSIZE=0 video.c $(VIDEO_EXTRA) $(USB) $(SRC)/class/vendor/vendor_device.c -o $@
+# These files are inputs to the simulator even when a UF2 already exists.
+video.bin: video.elf
+sdvideo.bin: sdvideo.elf

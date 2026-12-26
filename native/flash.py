@@ -113,7 +113,7 @@ def install(game, expect):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('game', choices=['Arcade', 'Snake', 'QuickPaw', 'PawDrop'])
+    parser.add_argument('game', choices=['Arcade', 'Snake', 'QuickPaw', 'PawDrop', 'Video', 'SDVideo'])
     parser.add_argument('--expect', type=Path, help='写入前比对本机应用区与指定的旧游戏')
     args = parser.parse_args()
     try:
